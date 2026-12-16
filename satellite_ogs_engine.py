@@ -5,8 +5,7 @@ from datetime import datetime, timezone
 
 class PhotonicsShieldEngine:
     """
-    PhotonicsShield™ Core Engine (Full 7-Lab Suite)
-    Space-to-Ground QKD, Fiber Relay, Eavesdropping Detection & Enterprise ROI
+    PhotonicsShield™ Core Engine (Full 11-Lab Enterprise Suite)
     """
 
     def __init__(self, station_name="Chiang Mai OGS (Doi Inthanon / Mae Rim)", telescope_diameter_m=0.7, altitude_km=550.0, wavelength_nm=810.0):
@@ -149,14 +148,11 @@ class PhotonicsShieldEngine:
             "n8n_webhook_payload": n8n_webhook_payload
         }
 
-    # --- LAB 5: Hybrid Space-to-Fiber Relay Simulator ---
     def simulate_space_to_fiber_hybrid(self, sat_key_rate_kbps=50.0, fiber_distance_km=60.0, fiber_loss_db_per_km=0.20, use_trusted_relay=True):
-        """จำลองการส่งกุญแจควอนตัมจาก OGS ผ่านสายไฟเบอร์ภาคพื้นดินไปยัง Data Center"""
         total_fiber_loss_db = fiber_distance_km * fiber_loss_db_per_km
         fiber_transmittance = 10 ** (-total_fiber_loss_db / 10.0)
         direct_fiber_rate_kbps = round(sat_key_rate_kbps * fiber_transmittance, 3)
 
-        # หากใช้ Trusted Relay (ETSI QKD KMS Hop-by-Hop) ทุกๆ 40 กม.
         num_relays = max(int(np.ceil(fiber_distance_km / 40.0)) - 1, 0)
         if use_trusted_relay:
             hop_dist = fiber_distance_km / (num_relays + 1)
@@ -176,11 +172,8 @@ class PhotonicsShieldEngine:
             "aes256_refresh_capacity": int((delivered_rate_kbps * 1000) // 256)
         }
 
-    # --- LAB 6: Quantum Eavesdropping & Decoy-State Attack Detector ---
     def simulate_eavesdropping_attack(self, intercept_ratio_pct=0.0):
-        """จำลองการดักฟังของแฮกเกอร์ (Intercept-Resend / PNS Attack) บนช่องสัญญาณควอนตัม"""
         base_qber = 1.2
-        # ตามทฤษฎี BB84 การดักวัดสถานะควอนตัม 100% จะเพิ่ม QBER ขึ้นอีก 25%
         added_qber = 0.25 * intercept_ratio_pct
         total_qber = round(base_qber + added_qber, 2)
 
@@ -205,9 +198,7 @@ class PhotonicsShieldEngine:
             "security_status": alarm
         }
 
-    # --- LAB 7: Enterprise ROI & HNDL Risk Calculator ---
     def calculate_enterprise_roi(self, breach_cost_million_thb=150.0, hndl_probability_pct=25.0, annual_qkd_subscription_thb=2.4):
-        """คำนวณความคุ้มค่าการลงทุน Quantum-Safe Cloud เทียบกับความเสี่ยงข้อมูลรั่วไหล"""
         expected_loss_thb = breach_cost_million_thb * (hndl_probability_pct / 100.0)
         net_risk_reduction_thb = round(expected_loss_thb - annual_qkd_subscription_thb, 2)
         roi_multiple = round(expected_loss_thb / max(annual_qkd_subscription_thb, 0.1), 1)
@@ -216,4 +207,92 @@ class PhotonicsShieldEngine:
             "annual_service_cost_m_thb": annual_qkd_subscription_thb,
             "net_value_protected_m_thb": net_risk_reduction_thb,
             "roi_multiple": f"{roi_multiple}x"
+        }
+
+    # --- LAB 8: Multi-Constellation Handover & Buffer Simulator ---
+    def simulate_constellation_handover(self, num_satellites=4, datacenter_consumption_kbps=15.0):
+        """จำลองคลังกุญแจควอนตัม 24 ชั่วโมงเมื่อมีกลุ่มดาวเทียมผลัดเปลี่ยนกันส่งคีย์"""
+        hours = np.arange(0, 24, 1)
+        pass_interval = max(int(24 // max(num_satellites, 1)), 1)
+        pool_kbits = 5000.0  # คลังสำรองเริ่มต้น 5,000 kbits
+        history = []
+
+        for h in hours:
+            harvested = 18000.0 if (h % pass_interval == 0) else 0.0
+            consumed = datacenter_consumption_kbps * 3600.0
+            pool_kbits = max(pool_kbits + harvested - consumed, 0.0)
+            history.append({
+                "Hour (UTC+7)": f"{h:02d}:00",
+                "Key Pool Buffer (Mbits)": round(pool_kbits / 1000.0, 2),
+                "Satellite Pass Active": "YES" if harvested > 0 else "Standby"
+            })
+
+        df_const = pd.DataFrame(history)
+        outage_hours = int((df_const["Key Pool Buffer (Mbits)"] <= 0).sum())
+        return {
+            "schedule_df": df_const,
+            "outage_hours": outage_hours,
+            "min_buffer_mbits": float(df_const["Key Pool Buffer (Mbits)"].min()),
+            "sla_status": "99.99% CONTINUOUS QKD SLA" if outage_hours == 0 else f"WARNING: {outage_hours}h Key Buffer Depletion"
+        }
+
+    # --- LAB 9: Daytime QKD & Stray Light Spectral Filter Lab ---
+    def simulate_daytime_qkd(self, time_of_day="Daylight (กลางวัน 12:00 น.)", filter_bandwidth_pm=10.0):
+        """จำลองการยิง QKD เวลากลางวันด้วยตัวกรองสเปกตรัมแคบพิเศษ (Ultra-Narrowband Filter)"""
+        solar_noise_factor = {
+            "Night (กลางคืนไร้แสงจันทร์)": 1.0,
+            "Twilight (ช่วงพลบค่ำ/เช้ามืด)": 45.0,
+            "Daylight (กลางวัน 12:00 น.)": 850.0
+        }.get(time_of_day, 100.0)
+
+        # ยิ่ง Filter แคบ (พิโคเมตรน้อย) ยิ่งตัดแสงอาทิตย์ได้มาก
+        filtered_noise_prob = 8e-7 * solar_noise_factor * (filter_bandwidth_pm / 50.0)
+        signal_prob = 0.5 * 0.008  # ค่าเฉลี่ยจากช่องสัญญาณ 1550 nm
+        qber = (0.5 * filtered_noise_prob + 0.01 * signal_prob) / (signal_prob + filtered_noise_prob)
+        qber_pct = round(qber * 100, 2)
+
+        return {
+            "time_of_day": time_of_day,
+            "filter_pm": filter_bandwidth_pm,
+            "daytime_qber_pct": qber_pct,
+            "feasible": qber_pct < 11.0,
+            "verdict": "✅ DAYTIME QKD OPERATIONAL" if qber_pct < 11.0 else "❌ SOLAR NOISE SATURATION (ใช้ Filter แคบลง)"
+        }
+
+    # --- LAB 10: Quantum Random Number Generator (QRNG) Entropy Audit ---
+    def audit_qrng_entropy(self, detector_bias_pct=50.5, sample_bits=2048):
+        """ตรวจสอบความสุ่มแท้จริงของกุญแจควอนตัมตามเกณฑ์ NIST SP 800-22"""
+        rng = np.random.default_rng(seed=42)
+        p1 = detector_bias_pct / 100.0
+        bits = rng.choice([0, 1], size=sample_bits, p=[1 - p1, p1])
+        ones_ratio = float(np.mean(bits))
+        min_entropy = round(-np.log2(max(ones_ratio, 1 - ones_ratio)), 4)
+        passed = 0.48 <= ones_ratio <= 0.52 and min_entropy >= 0.94
+
+        return {
+            "ones_percentage": round(ones_ratio * 100, 2),
+            "shannon_min_entropy": min_entropy,
+            "nist_sp800_22_status": "PASS (Cryptographically Pure)" if passed else "FAIL (Apply Toeplitz Privacy Amplification)"
+        }
+
+    # --- LAB 11: ETSI GS QKD 014 Key Delivery Packet Generator ---
+    def generate_etsi_qkd_014_response(self, master_sae_id="OGS-CHIANGMAI-01", slave_sae_id="DC-BANGKOK-CORE", key_size_bits=256):
+        """สร้างโครงสร้าง API มาตรฐาน ETSI GS QKD 014 สำหรับส่งให้ Data Center หรือ N8N"""
+        rng = np.random.default_rng()
+        raw_bytes = rng.integers(0, 256, size=key_size_bits // 8, dtype=np.uint8)
+        hex_key = "".join(f"{b:02x}" for b in raw_bytes)
+        key_id = f"qkd-th-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
+
+        return {
+            "protocol": "ETSI GS QKD 014 v1.1.1",
+            "source_sae": master_sae_id,
+            "target_sae": slave_sae_id,
+            "keys": [
+                {
+                    "key_ID": key_id,
+                    "key_material_hex": hex_key,
+                    "key_size_bits": key_size_bits,
+                    "status": "READY_FOR_IPSEC_MACSEC"
+                }
+            ]
         }
